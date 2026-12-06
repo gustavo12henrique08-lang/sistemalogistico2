@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LogiFlow - Sistema de Armazenamento & Kanban</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+        .drag-over { background-color: #e0e7ff !important; border: 2px dashed #4f46e5 !important; }
+        
+        /* Barra de rolagem fina e discreta dentro dos setores, tabela e kanban */
+        .sector-scroll::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        .sector-scroll::-webkit-scrollbar-track {
+            background: rgba(148, 163, 184, 0.15);
+            border-radius: 6px;
+        }
+        .sector-scroll::-webkit-scrollbar-thumb {
+            background: rgba(100, 116, 139, 0.45);
+            border-radius: 6px;
+        }
+        .sector-scroll {
+            scroll-behavior: smooth;
+        }
+
+        /* Destaque pulsante ao localizar produto na busca ou ir ao último */
+        @keyframes pulseHighlight {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.9); transform: scale(1.015); }
+            50% { box-shadow: 0 0 0 6px rgba(250, 204, 21, 0); transform: scale(1.025); }
+        }
+        .search-highlight {
+            animation: pulseHighlight 1.2s infinite;
+            outline: 3px solid #facc15 !important;
+            z-index: 10;
+            position: relative;
+        }
+        tr.search-highlight {
+            background-color: #fef9c3 !important;
+        }
+        .mobile-card.search-highlight {
+            background-color: #fefce8 !important;
+        }
+
+        /* Esconde barra de rolagem horizontal das pílulas de etapa no mobile */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Cabeçalho Limpo e Responsivo -->
+    <header class="bg-slate-900 text-white shadow-md sticky top-0 z-20">
+        <div class="max-w-7xl mx-auto px-3 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2.5">
+                <div class="bg-indigo-600 p-2 rounded-xl">
+                    <i class="fa-solid fa-warehouse text-base sm:text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold leading-none">LogiFlow <span class="text-indigo-400">Simples</span></h1>
+                    <p class="text-[11px] sm:text-xs text-slate-400 mt-0.5">Matriz, Tabela, Kanban & Mapa</p>
+                </div>
+            </div>
+
+            <!-- Botões Rápidos de Demonstração -->
+            <div class="flex items-center gap-1.5 sm:order-3">
+                <button onclick="resetDemo()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 sm:px-3 py-2 rounded-lg border border-slate-700 transition">
+                    <i class="fa-solid fa-rotate-right sm:mr-1 text-indigo-400"></i><span class="hidden sm:inline">Resetar</span>
+                </button>
+                <button onclick="clearAll()" class="text-xs bg-rose-950 hover:bg-rose-900 text-rose-200 px-2.5 sm:px-3 py-2 rounded-lg border border-rose-800 transition">
+                    <i class="fa-solid fa-trash sm:mr-1"></i><span class="hidden sm:inline">Limpar</span>
+                </button>
+            </div>
+
+            <!-- Navegação em 4 Abas Diretas (100% largura no mobile para toque fácil) -->
+            <nav class="w-full sm:w-auto sm:order-2 flex bg-slate-800 p-1 rounded-xl gap-1 overflow-x-auto no-scrollbar">
+                <button id="btn-tab-1" onclick="switchTab(1)" class="flex-1 sm:flex-none px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 text-white transition whitespace-nowrap">
+                    <i class="fa-solid fa-plus-circle mr-1"></i>1. Entrada
+                </button>
+                <button id="btn-tab-2" onclick="switchTab(2)" class="flex-1 sm:flex-none px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition whitespace-nowrap">
+                    <i class="fa-solid fa-table-list mr-1"></i>2. Tabela
+                    <span id="badge-count" class="ml-1 bg-slate-700 text-slate-200 text-[10px] px-1.5 py-0.5 rounded-full">0</span>
+                </button>
+                <button id="btn-tab-3" onclick="switchTab(3)" class="flex-1 sm:flex-none px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition whitespace-nowrap">
+                    <i class="fa-solid fa-columns mr-1"></i>3. Kanban
+                </button>
+                <button id="btn-tab-4" onclick="switchTab(4)" class="flex-1 sm:flex-none px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition whitespace-nowrap">
+                    <i class="fa-solid fa-boxes-stacked mr-1"></i>4. Mapa
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="flex-grow max-w-7xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-6">
+
+        <!-- ========================================================= -->
+        <!-- ABA 1: MATRIZ DE FLUXO + CADASTRO RÁPIDO                  -->
+        <!-- ========================================================= -->
+        <section id="tab-1" class="space-y-5">
+            
+            <!-- Matriz de Fluxo Visual (4 Etapas) -->
+            <div class="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-slate-200">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">Matriz de Fluxo do Centro de Distribuição</h2>
+                        <p class="text-xs text-slate-500">Toque em uma etapa para abrir o Quadro Kanban.</p>
+                    </div>
+                    <span class="text-xs font-semibold bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-full border border-emerald-200 shrink-0">
+                        ● Sincronizado
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" id="flow-cards">
+                    <!-- Gerado via JS -->
+                </div>
+            </div>
+
+            <!-- Formulário Enxuto de Entrada -->
+            <div class="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-slate-200 max-w-4xl mx-auto">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">
+                            <i class="fa-solid fa-box-open text-indigo-600 mr-2"></i>Registrar Chegada de Produto
+                        </h2>
+                        <p class="text-xs text-slate-500">Capacidade máxima: <strong>30 posições (P01 a P30)</strong> por setor e por coluna/etapa.</p>
+                    </div>
+                </div>
+
+                <form onsubmit="addProduct(event)" class="space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 sm:gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Código / SKU *</label>
+                            <input type="text" id="sku" required placeholder="Ex: FN-2026" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm uppercase focus:border-indigo-500 outline-none">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Nome do Produto *</label>
+                            <input type="text" id="nome" required placeholder="Ex: Fone de Ouvido Bluetooth" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-indigo-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Categoria *</label>
+                            <select id="categoria" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white focus:border-indigo-500 outline-none">
+                                <option value="Eletrônicos">Eletrônicos</option>
+                                <option value="Alimentos / Frios">Alimentos / Frios</option>
+                                <option value="Vestuário">Vestuário</option>
+                                <option value="Automotivo / Pesados">Automotivo / Pesados</option>
+                                <option value="Geral">Geral</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 sm:gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Quantidade (Un.) *</label>
+                            <input type="number" id="quantidade" required min="1" value="300" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-indigo-500 outline-none">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Setor no Galpão *</label>
+                            <select id="zona" onchange="updateShelfDropdown()" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white focus:border-indigo-500 outline-none">
+                                <option value="Setor A - Eletrônicos">Setor A - Eletrônicos (Gaiola Segura)</option>
+                                <option value="Setor B - Câmara Fria">Setor B - Câmara Fria / Refrigerados</option>
+                                <option value="Setor C - Carga Pesada">Setor C - Carga Pesada / Paletes</option>
+                                <option value="Setor D - Vestuário & Secos">Setor D - Vestuário & Secos</option>
+                                <option value="Setor E - Picking Rápido">Setor E - Picking / Separação Rápida</option>
+                                <option value="Área de Expedição">Área de Expedição (Doca de Saída)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Posição (P01–P30) *</label>
+                            <select id="prateleira" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white focus:border-indigo-500 outline-none">
+                                <!-- Gerado de P01 até P30 via JS -->
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Etapa Inicial no Fluxo *</label>
+                        <select id="status" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white focus:border-indigo-500 outline-none">
+                            <option value="Recebimento" selected>1. Recebimento (Doca de Entrada)</option>
+                            <option value="Conferência">2. Conferência</option>
+                            <option value="Armazenado">3. Armazenado no Estoque</option>
+                            <option value="Expedição">4. Expedição (Pronto p/ Envio)</option>
+                        </select>
+                    </div>
+
+                    <div class="pt-2 flex justify-end gap-3">
+                        <button type="submit" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow transition">
+                            <i class="fa-solid fa-paper-plane mr-1.5"></i>Lançar no Sistema
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- ABA 2: TABELA (DESKTOP) & CARDS EMPILHADOS (CELULAR)      -->
+        <!-- ========================================================= -->
+        <section id="tab-2" class="hidden space-y-4">
+            <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <i class="fa-solid fa-table-list text-indigo-600"></i>
+                            Controle de Produtos
+                        </h2>
+                        <p class="text-xs text-slate-500">Limite de <strong>30 produtos por setor</strong>. Layout adaptado em cartões no celular sem rolagem lateral.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="scrollToLastTableItem()" class="flex-1 sm:flex-none px-3 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-angles-down"></i> Ir p/ Último
+                        </button>
+                        <button onclick="switchTab(1)" class="flex-1 sm:flex-none px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold text-center">
+                            + Novo Produto
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Barra de Pesquisa Rápida + Filtro de Setor -->
+                <div class="flex flex-col sm:flex-row gap-2 pt-2 border-t border-slate-100">
+                    <div class="relative flex-grow">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input type="text" id="table-search-input" oninput="handleTableSearch()"
+                               placeholder="Pesquisar SKU, produto, categoria ou posição..."
+                               class="w-full pl-9 pr-9 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none">
+                        <button type="button" id="clear-table-search" onclick="clearTableSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+                            <i class="fa-solid fa-circle-xmark"></i>
+                        </button>
+                    </div>
+                    <select id="table-zone-filter" onchange="handleTableSearch()" class="rounded-xl border border-slate-300 px-3 py-2.5 text-xs sm:text-sm bg-white outline-none focus:border-indigo-500">
+                        <option value="">Todos os Setores</option>
+                        <option value="Setor A - Eletrônicos">Setor A - Eletrônicos</option>
+                        <option value="Setor B - Câmara Fria">Setor B - Câmara Fria</option>
+                        <option value="Setor C - Carga Pesada">Setor C - Carga Pesada</option>
+                        <option value="Setor D - Vestuário & Secos">Setor D - Vestuário & Secos</option>
+                        <option value="Setor E - Picking Rápido">Setor E - Picking Rápido</option>
+                        <option value="Área de Expedição">Área de Expedição</option>
+                    </select>
+                    <button type="button" onclick="jumpToFirstTableMatch()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 shadow-sm">
+                        <i class="fa-solid fa-crosshairs"></i>
+                        <span>Localizar</span>
+                    </button>
+                </div>
+                <div id="table-search-feedback" class="hidden text-xs font-medium text-indigo-700 bg-indigo-50 px-3 py-1.5 rounded-lg"></div>
+
+                <!-- VISÃO MOBILE: Cards Empilhados (Sem rolagem horizontal, controles grandes no toque) -->
+                <div id="mobile-cards-scroll-box" class="md:hidden sector-scroll max-h-[520px] overflow-y-auto space-y-3 pr-0.5">
+                    <!-- Preenchido via JS -->
+                </div>
+
+                <!-- VISÃO DESKTOP: Tabela Tradicional -->
+                <div id="table-scroll-box" class="hidden md:block sector-scroll max-h-[430px] overflow-auto rounded-xl border border-slate-200">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="sticky top-0 z-10 bg-slate-50 shadow-2xs">
+                            <tr class="border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                                <th class="py-3 px-4">SKU</th>
+                                <th class="py-3 px-4">Produto</th>
+                                <th class="py-3 px-4">Categoria</th>
+                                <th class="py-3 px-4 text-center">Qtd.</th>
+                                <th class="py-3 px-4">Setor & Posição</th>
+                                <th class="py-3 px-4">Etapa Atual</th>
+                                <th class="py-3 px-4 text-right">Excluir</th>
+                            </tr>
+                        </thead>
+                        <tbody id="products-table-body" class="divide-y divide-slate-100 text-sm">
+                            <!-- Linhas via JS -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <div id="table-empty" class="hidden text-center py-8 text-xs text-slate-400">
+                    Nenhum produto encontrado. Cadastre um item na Aba 1.
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- ABA 3: QUADRO KANBAN (TOQUE RÁPIDO POR ETAPA NO CELULAR)  -->
+        <!-- ========================================================= -->
+        <section id="tab-3" class="hidden space-y-4">
+            <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <i class="fa-solid fa-columns text-indigo-600"></i>
+                            Quadro Kanban Prático
+                        </h2>
+                        <p class="text-xs text-slate-500">Limite de <strong>30 cards por etapa</strong>. No celular, toque direto nas etapas dentro do card ou use os botões de mover.</p>
+                    </div>
+                    <button onclick="switchTab(1)" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold self-start sm:self-auto">
+                        + Novo Produto
+                    </button>
+                </div>
+
+                <!-- Seletor Rápido de Coluna no Celular (Atalho para pular direto para a etapa desejada) -->
+                <div class="md:hidden flex gap-1.5 overflow-x-auto no-scrollbar pt-1">
+                    <button type="button" onclick="scrollToKanbanColumn('kanban-col-card-Recebimento')" class="px-3 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold whitespace-nowrap">
+                        1. Recebimento
+                    </button>
+                    <button type="button" onclick="scrollToKanbanColumn('kanban-col-card-Conferência')" class="px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold whitespace-nowrap">
+                        2. Conferência
+                    </button>
+                    <button type="button" onclick="scrollToKanbanColumn('kanban-col-card-Armazenado')" class="px-3 py-1.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 text-xs font-bold whitespace-nowrap">
+                        3. Armazenado
+                    </button>
+                    <button type="button" onclick="scrollToKanbanColumn('kanban-col-card-Expedição')" class="px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold whitespace-nowrap">
+                        4. Expedição
+                    </button>
+                </div>
+
+                <!-- Barra de Pesquisa Rápida no Kanban -->
+                <div class="flex flex-col sm:flex-row gap-2 pt-2 border-t border-slate-100">
+                    <div class="relative flex-grow">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input type="text" id="kanban-search-input" oninput="handleKanbanSearch()"
+                               placeholder="Pesquisar SKU, produto, setor ou posição no Kanban..."
+                               class="w-full pl-9 pr-9 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none">
+                        <button type="button" id="clear-kanban-search" onclick="clearKanbanSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+                            <i class="fa-solid fa-circle-xmark"></i>
+                        </button>
+                    </div>
+                    <button type="button" onclick="jumpToFirstKanbanMatch()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 shadow-sm">
+                        <i class="fa-solid fa-crosshairs"></i>
+                        <span>Localizar no Kanban</span>
+                    </button>
+                </div>
+                <div id="kanban-search-feedback" class="hidden text-xs font-medium text-indigo-700 bg-indigo-50 px-3 py-1.5 rounded-lg"></div>
+            </div>
+
+            <div id="kanban-board" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
+                <!-- Colunas via JS -->
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- ABA 4: MAPA DO ESTOQUE INTERATIVO (30 POSIÇÕES POR SETOR) -->
+        <!-- ========================================================= -->
+        <section id="tab-4" class="hidden space-y-5">
+            
+            <!-- Barra de Pesquisa Rápida e Filtros Mobile-Friendly -->
+            <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <i class="fa-solid fa-map-location-dot text-indigo-600"></i>
+                            Mapa Interativo de Armazenamento
+                        </h2>
+                        <p class="text-xs text-slate-500">Limite de <strong>30 produtos por setor</strong>. Toque em uma posição ocupada para mover/expedir ou em uma vaga livre para alocar.</p>
+                    </div>
+                    <div class="flex items-center gap-3 text-xs font-semibold shrink-0">
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-indigo-600 inline-block"></span> Ocupado</span>
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded border border-dashed border-slate-400 bg-slate-100 inline-block"></span> Livre</span>
+                    </div>
+                </div>
+
+                <!-- Campo de Busca Instantânea + Ir Direto ao Produto -->
+                <div class="flex flex-col sm:flex-row gap-2 pt-2 border-t border-slate-100">
+                    <div class="relative flex-grow">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input type="text" id="map-search-input" oninput="handleMapSearch()"
+                               placeholder="Pesquisar SKU, nome do produto ou posição (ex: FN-2026, Fone, P15)..."
+                               class="w-full pl-9 pr-9 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none">
+                        <button type="button" id="clear-map-search" onclick="clearMapSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+                            <i class="fa-solid fa-circle-xmark"></i>
+                        </button>
+                    </div>
+                    <button type="button" onclick="jumpToFirstMatch()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 shadow-sm">
+                        <i class="fa-solid fa-crosshairs"></i>
+                        <span>Localizar no Mapa</span>
+                    </button>
+                </div>
+                <div id="map-search-feedback" class="hidden text-xs font-medium text-indigo-700 bg-indigo-50 px-3 py-1.5 rounded-lg"></div>
+            </div>
+
+            <!-- Setores de Armazenagem (5 tipos, até 30 posições cada) -->
+            <div>
+                <div class="flex items-center justify-between mb-3 px-1">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Setores de Armazenagem (Capacidade: 30 cada)</h3>
+                    <span class="text-[11px] text-slate-400"><i class="fa-solid fa-hand-pointer mr-1"></i>Toque para interagir</span>
+                </div>
+                <div id="warehouse-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    <!-- Setores via JS -->
+                </div>
+            </div>
+
+            <!-- Área de Expedição Destacada (Também com até 30 posições e botão de deslizar ao último) -->
+            <div class="bg-emerald-950 text-white rounded-2xl p-4 sm:p-6 shadow-md border-2 border-emerald-500/40 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-800 pb-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center text-lg font-bold shrink-0">
+                            <i class="fa-solid fa-truck-fast"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-base font-bold text-emerald-300">Área de Expedição & Docas de Saída</h3>
+                            <p class="text-xs text-emerald-100/80">Cargas prontas para envio (máx. 30 docas/boxes).</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span id="expedition-badge" class="text-xs font-bold bg-emerald-900 text-emerald-300 border border-emerald-700 px-3 py-1 rounded-full">
+                            0 / 30 ocupados
+                        </span>
+                        <button type="button" onclick="scrollToLastItem('expedition-scroll-box', 'expedition')"
+                                class="text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-3 py-1.5 rounded-lg transition flex items-center gap-1 shadow-sm">
+                            <i class="fa-solid fa-angles-down"></i> Ir p/ Último
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Container rolável da Área de Expedição -->
+                <div id="expedition-scroll-box" class="sector-scroll max-h-[270px] overflow-y-auto pr-1">
+                    <div id="expedition-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                        <!-- Boxes de Expedição via JS -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ========================================================= -->
+    <!-- MODAL INTERATIVO DO MAPA DO ESTOQUE (ALOCAR / MOVER)      -->
+    <!-- ========================================================= -->
+    <div id="slot-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                    <span id="modal-slot-tag" class="font-mono text-xs font-extrabold bg-indigo-100 text-indigo-700 px-2.5 py-0.5 rounded">Setor A • P01</span>
+                    <h3 id="modal-slot-title" class="text-base font-bold text-slate-900 mt-1">Gerenciar Posição</h3>
+                </div>
+                <button onclick="closeSlotModal()" class="text-slate-400 hover:text-slate-600 p-2">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <!-- Conteúdo quando a posição está OCUPADA -->
+            <div id="modal-occupied-view" class="hidden space-y-4">
+                <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-1">
+                    <div class="flex items-center justify-between">
+                        <span id="modal-occ-sku" class="font-mono text-xs font-bold text-indigo-600">FN-2026</span>
+                        <span id="modal-occ-status" class="text-xs font-semibold bg-purple-100 text-purple-800 px-2 py-0.5 rounded">Armazenado</span>
+                    </div>
+                    <p id="modal-occ-nome" class="font-bold text-sm text-slate-900">Fone de Ouvido</p>
+                    <p id="modal-occ-qty" class="text-xs text-slate-600">Quantidade: 500 un.</p>
+                </div>
+
+                <!-- Mover para outro setor ou posição -->
+                <div class="space-y-2.5">
+                    <label class="block text-xs font-bold text-slate-700 uppercase">Transferir Carga para:</label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <select id="modal-move-zone" class="col-span-2 rounded-xl border border-slate-300 px-2.5 py-2.5 text-xs bg-white outline-none focus:border-indigo-500">
+                            <!-- Opções via JS -->
+                        </select>
+                        <select id="modal-move-shelf" class="rounded-xl border border-slate-300 px-2.5 py-2.5 text-xs bg-white outline-none focus:border-indigo-500">
+                            <!-- P01..P30 -->
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+                    <button type="button" onclick="confirmMoveFromModal()" class="flex-1 py-3 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">
+                        <i class="fa-solid fa-arrows-turn-right mr-1"></i>Mover Posição
+                    </button>
+                    <button type="button" onclick="sendToExpeditionFromModal()" class="flex-1 py-3 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+                        <i class="fa-solid fa-truck-fast mr-1"></i>Expedir Agora
+                    </button>
+                </div>
+            </div>
+
+            <!-- Conteúdo quando a posição está LIVRE -->
+            <div id="modal-free-view" class="hidden space-y-4">
+                <p class="text-xs text-slate-600">Esta posição está livre. Escolha um produto já cadastrado para guardar aqui ou crie um novo:</p>
+                
+                <div class="space-y-2">
+                    <label class="block text-xs font-semibold text-slate-700">Mover produto existente para cá:</label>
+                    <select id="modal-assign-product" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs bg-white outline-none focus:border-indigo-500">
+                        <!-- Produtos via JS -->
+                    </select>
+                </div>
+
+                <div class="flex gap-2 pt-2 border-t border-slate-100">
+                    <button type="button" onclick="assignExistingToSlot()" class="flex-1 py-3 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">
+                        Alocar Aqui
+                    </button>
+                    <button type="button" onclick="goCreateAtSlot()" class="flex-1 py-3 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition">
+                        + Cadastrar Novo
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notificação Rápida -->
+    <div id="toast" class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 bg-slate-900 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-lg border-l-4 border-emerald-400 hidden z-50 text-center sm:text-left"></div>
+
+    <script>
+        const MAX_PER_SECTOR = 30;
+        const SHELVES = Array.from({ length: MAX_PER_SECTOR }, (_, i) => `P${String(i + 1).padStart(2, '0')}`);
+
+        const STAGES = [
+            { id: 'Recebimento', shortId: 'col-recebimento', shortName: '1. Receb.', label: '1. Recebimento', desc: 'Chegada na doca', icon: 'fa-truck-ramp-box', color: 'blue' },
+            { id: 'Conferência', shortId: 'col-conferencia', shortName: '2. Conf.', label: '2. Conferência', desc: 'Leitura de código', icon: 'fa-barcode', color: 'amber' },
+            { id: 'Armazenado', shortId: 'col-armazenado', shortName: '3. Armaz.', label: '3. Armazenado', desc: 'Guardado no setor', icon: 'fa-warehouse', color: 'purple' },
+            { id: 'Expedição', shortId: 'col-expedicao', shortName: '4. Exped.', label: '4. Expedição', desc: 'Pronto para envio', icon: 'fa-truck-fast', color: 'emerald' }
+        ];
+
+        const STORAGE_ZONES = [
+            { id: 'Setor A - Eletrônicos', shortId: 'setor-a', title: 'Setor A • Eletrônicos', subtitle: 'Gaiola Segura', icon: 'fa-headphones', color: 'indigo' },
+            { id: 'Setor B - Câmara Fria', shortId: 'setor-b', title: 'Setor B • Câmara Fria', subtitle: 'Refrigerados', icon: 'fa-snowflake', color: 'cyan' },
+            { id: 'Setor C - Carga Pesada', shortId: 'setor-c', title: 'Setor C • Carga Pesada', subtitle: 'Paletes / Automotivo', icon: 'fa-weight-hanging', color: 'amber' },
+            { id: 'Setor D - Vestuário & Secos', shortId: 'setor-d', title: 'Setor D • Vestuário & Secos', subtitle: 'Caixas Gerais', icon: 'fa-shirt', color: 'blue' },
+            { id: 'Setor E - Picking Rápido', shortId: 'setor-e', title: 'Setor E • Picking Rápido', subtitle: 'Alta Rotatividade', icon: 'fa-bolt', color: 'purple' }
+        ];
+
+        const DEFAULT_ITEMS = [
+            {
+                id: 'item-1',
+                sku: 'FN-2026',
+                nome: 'Fone de Ouvido Bluetooth Pro',
+                categoria: 'Eletrônicos',
+                quantidade: 500,
+                zona: 'Setor A - Eletrônicos',
+                prateleira: 'P01',
+                status: 'Armazenado'
+            },
+            {
+                id: 'item-2',
+                sku: 'FN-1040',
+                nome: 'Fone Gamer Headset USB',
+                categoria: 'Eletrônicos',
+                quantidade: 150,
+                zona: 'Setor E - Picking Rápido',
+                prateleira: 'P02',
+                status: 'Recebimento'
+            },
+            {
+                id: 'item-3',
+                sku: 'AL-3020',
+                nome: 'Lote Laticínios Refrigerados',
+                categoria: 'Alimentos / Frios',
+                quantidade: 200,
+                zona: 'Setor B - Câmara Fria',
+                prateleira: 'P01',
+                status: 'Armazenado'
+            },
+            {
+                id: 'item-4',
+                sku: 'AU-8810',
+                nome: 'Kit Peças Automotivas',
+                categoria: 'Automotivo / Pesados',
+                quantidade: 80,
+                zona: 'Setor C - Carga Pesada',
+                prateleira: 'P03',
+                status: 'Conferência'
+            },
+            {
+                id: 'item-5',
+                sku: 'VS-4410',
+                nome: 'Uniformes Operacionais',
+                categoria: 'Vestuário',
+                quantidade: 120,
+                zona: 'Área de Expedição',
+                prateleira: 'P01',
+                status: 'Expedição'
+            }
+        ];
+
+        let items = JSON.parse(localStorage.getItem('logiflow_simples_v5')) || JSON.parse(JSON.stringify(DEFAULT_ITEMS));
+        let draggedId = null;
+        let activeModalSlot = null;
+
+        function save() {
+            localStorage.setItem('logiflow_simples_v5', JSON.stringify(items));
+            renderAll();
+        }
+
+        function switchTab(num) {
+            [1, 2, 3, 4].forEach(n => {
+                document.getElementById(`tab-${n}`).classList.toggle('hidden', n !== num);
+                const btn = document.getElementById(`btn-tab-${n}`);
+                if (n === num) {
+                    btn.className = 'flex-1 sm:flex-none px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 text-white transition whitespace-nowrap';
+                } else {
+                    btn.className = 'flex-1 sm:flex-none px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition whitespace-nowrap';
+                }
+            });
+            renderAll();
+        }
+
+        function updateShelfDropdown() {
+            const selectedZone = document.getElementById('zona')?.value || 'Setor A - Eletrônicos';
+            const select = document.getElementById('prateleira');
+            if (!select) return;
+
+            const occupiedInZone = items.filter(i => i.zona === selectedZone).map(i => i.prateleira);
+            select.innerHTML = SHELVES.map(shelf => {
+                const isTaken = occupiedInZone.includes(shelf);
+                return `<option value="${shelf}" ${isTaken ? 'disabled' : ''}>${shelf} ${isTaken ? '(Ocupado)' : '(Livre)'}</option>`;
+            }).join('');
+
+            const firstFree = SHELVES.find(s => !occupiedInZone.includes(s));
+            if (firstFree) select.value = firstFree;
+        }
+
+        function findFreeShelf(zona) {
+            const occupied = items.filter(i => i.zona === zona).map(i => i.prateleira);
+            return SHELVES.find(s => !occupied.includes(s)) || null;
+        }
+
+        function addProduct(e) {
+            e.preventDefault();
+            const zona = document.getElementById('zona').value;
+            const status = document.getElementById('status').value;
+            const zoneItems = items.filter(i => i.zona === zona);
+            const stageItems = items.filter(i => i.status === status);
+
+            if (zoneItems.length >= MAX_PER_SECTOR) {
+                showToast(`Limite atingido! ${zona} já possui ${MAX_PER_SECTOR} produtos.`);
+                return;
+            }
+
+            if (stageItems.length >= MAX_PER_SECTOR) {
+                showToast(`Limite atingido! A coluna ${status} já possui ${MAX_PER_SECTOR} produtos.`);
+                return;
+            }
+
+            let prateleira = document.getElementById('prateleira').value;
+            if (zoneItems.some(i => i.prateleira === prateleira)) {
+                prateleira = findFreeShelf(zona);
+            }
+
+            const newItem = {
+                id: 'item-' + Date.now(),
+                sku: document.getElementById('sku').value.trim().toUpperCase(),
+                nome: document.getElementById('nome').value.trim(),
+                categoria: document.getElementById('categoria').value,
+                quantidade: parseInt(document.getElementById('quantidade').value, 10),
+                zona: zona,
+                prateleira: prateleira,
+                status: status
+            };
+
+            if (newItem.status === 'Expedição' && newItem.zona !== 'Área de Expedição') {
+                const freeExp = findFreeShelf('Área de Expedição');
+                if (freeExp) {
+                    newItem.zona = 'Área de Expedição';
+                    newItem.prateleira = freeExp;
+                }
+            }
+
+            items.push(newItem);
+            e.target.reset();
+            save();
+            showToast(`"${newItem.nome}" alocado em ${newItem.zona} (${newItem.prateleira})!`);
+            switchTab(3);
+        }
+
+        function moveStage(id, newStatus) {
+            const item = items.find(i => i.id === id);
+            if (!item || item.status === newStatus) return;
+
+            const stageCount = items.filter(i => i.status === newStatus).length;
+            if (stageCount >= MAX_PER_SECTOR) {
+                showToast(`Coluna ${newStatus} lotada! Máximo de ${MAX_PER_SECTOR} cards.`);
+                renderAll();
+                return;
+            }
+
+            if (newStatus === 'Expedição' && item.zona !== 'Área de Expedição') {
+                const freeExp = findFreeShelf('Área de Expedição');
+                if (!freeExp) {
+                    showToast(`Área de Expedição lotada (${MAX_PER_SECTOR}/30)!`);
+                    renderAll();
+                    return;
+                }
+                item.zona = 'Área de Expedição';
+                item.prateleira = freeExp;
+            }
+
+            item.status = newStatus;
+            save();
+            showToast(`${item.sku} movido para ${newStatus}`);
+        }
+
+        function changeZone(id, newZone) {
+            const item = items.find(i => i.id === id);
+            if (!item || item.zona === newZone) return;
+
+            const freeShelf = findFreeShelf(newZone);
+            if (!freeShelf) {
+                showToast(`Setor lotado! Máximo de ${MAX_PER_SECTOR} produtos em ${newZone}.`);
+                renderAll();
+                return;
+            }
+
+            if (newZone === 'Área de Expedição' && item.status !== 'Expedição') {
+                const expStageCount = items.filter(i => i.status === 'Expedição').length;
+                if (expStageCount >= MAX_PER_SECTOR) {
+                    showToast(`Coluna Expedição lotada (${MAX_PER_SECTOR}/30)!`);
+                    renderAll();
+                    return;
+                }
+                item.status = 'Expedição';
+            }
+
+            item.zona = newZone;
+            item.prateleira = freeShelf;
+            save();
+            showToast(`${item.sku} movido para ${newZone} (${freeShelf})`);
+        }
+
+        function stepStage(id, dir) {
+            const item = items.find(i => i.id === id);
+            if (!item) return;
+            const idx = STAGES.findIndex(s => s.id === item.status);
+            if (idx + dir >= 0 && idx + dir < STAGES.length) {
+                moveStage(id, STAGES[idx + dir].id);
+            }
+        }
+
+        function removeItem(id) {
+            items = items.filter(i => i.id !== id);
+            save();
+            showToast('Produto removido.');
+        }
+
+        function resetDemo() {
+            items = JSON.parse(JSON.stringify(DEFAULT_ITEMS));
+            save();
+            showToast('Exemplos restaurados!');
+        }
+
+        function clearAll() {
+            items = [];
+            save();
+            showToast('Painel zerado!');
+        }
+
+        function renderAll() {
+            document.getElementById('badge-count').textContent = items.length;
+            updateShelfDropdown();
+            renderFlow();
+            renderTable();
+            renderKanban();
+            renderWarehouse();
+        }
+
+        function renderFlow() {
+            const container = document.getElementById('flow-cards');
+            container.innerHTML = STAGES.map(st => {
+                const count = items.filter(i => i.status === st.id).length;
+                return `
+                    <div onclick="switchTab(3)" class="cursor-pointer bg-slate-50 hover:bg-indigo-50 border-2 border-slate-200 hover:border-indigo-400 rounded-xl p-3.5 sm:p-4 transition">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-${st.color}-100 text-${st.color}-700 flex items-center justify-center">
+                                <i class="fa-solid ${st.icon}"></i>
+                            </span>
+                            <span class="text-xl sm:text-2xl font-extrabold text-slate-800">${count}<span class="text-xs font-normal text-slate-400">/${MAX_PER_SECTOR}</span></span>
+                        </div>
+                        <h3 class="font-bold text-xs sm:text-sm text-slate-800">${st.label}</h3>
+                        <p class="text-[11px] sm:text-xs text-slate-500">${st.desc}</p>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // =========================================================
+        // ABA 2: CARDS EMPILHADOS (MOBILE) + TABELA (DESKTOP)
+        // =========================================================
+        function renderTable() {
+            const tbody = document.getElementById('products-table-body');
+            const mobileContainer = document.getElementById('mobile-cards-scroll-box');
+            const empty = document.getElementById('table-empty');
+            const q = (document.getElementById('table-search-input')?.value || '').toLowerCase().trim();
+            const zoneFilter = document.getElementById('table-zone-filter')?.value || '';
+
+            const filtered = items.filter(i => !zoneFilter || i.zona === zoneFilter);
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = '';
+                mobileContainer.innerHTML = '';
+                empty.classList.remove('hidden');
+                return;
+            }
+            empty.classList.add('hidden');
+
+            const allZoneOptions = [...STORAGE_ZONES.map(z => z.id), 'Área de Expedição'];
+
+            // 1. Renderizar Cards Empilhados para Celular
+            mobileContainer.innerHTML = filtered.map(item => {
+                const isMatch = q && (
+                    item.sku.toLowerCase().includes(q) ||
+                    item.nome.toLowerCase().includes(q) ||
+                    item.categoria.toLowerCase().includes(q) ||
+                    item.prateleira.toLowerCase().includes(q)
+                );
+
+                return `
+                    <div data-mobile-item="true" data-mobile-match="${isMatch ? 'true' : 'false'}"
+                         class="mobile-card bg-slate-50 rounded-2xl p-3.5 border border-slate-200 space-y-3 transition ${isMatch ? 'search-highlight' : ''}">
+                        
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <span class="font-mono text-xs font-extrabold text-indigo-600 bg-indigo-100/80 px-2 py-0.5 rounded">${item.sku}</span>
+                                    <span class="text-[11px] text-slate-500 font-medium">${item.categoria}</span>
+                                </div>
+                                <h3 class="font-bold text-sm text-slate-900 mt-1">${item.nome}</h3>
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <span class="text-xs font-extrabold bg-white border border-slate-200 px-2.5 py-1 rounded-lg text-slate-800">
+                                    ${item.quantidade} un.
+                                </span>
+                                <button onclick="removeItem('${item.id}')" class="text-slate-400 hover:text-rose-600 p-2 rounded-lg bg-white border border-slate-200" title="Excluir">
+                                    <i class="fa-solid fa-trash-can text-xs"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-2 pt-2 border-t border-slate-200/80">
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Setor & Posição</label>
+                                <select onchange="changeZone('${item.id}', this.value)" class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white text-xs font-semibold outline-none focus:border-indigo-500">
+                                    ${allZoneOptions.map(z => {
+                                        const zoneCount = items.filter(x => x.zona === z).length;
+                                        const isFull = zoneCount >= MAX_PER_SECTOR && item.zona !== z;
+                                        return `<option value="${z}" ${item.zona === z ? 'selected' : ''} ${isFull ? 'disabled' : ''}>${z} (${item.zona === z ? item.prateleira : `${zoneCount}/${MAX_PER_SECTOR}`})</option>`;
+                                    }).join('')}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Etapa Atual no Fluxo</label>
+                                <select onchange="moveStage('${item.id}', this.value)" class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white text-xs font-bold text-indigo-700 outline-none focus:border-indigo-500">
+                                    ${STAGES.map(s => `<option value="${s.id}" ${item.status === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // 2. Renderizar Linhas da Tabela para Desktop
+            tbody.innerHTML = filtered.map(item => {
+                const isMatch = q && (
+                    item.sku.toLowerCase().includes(q) ||
+                    item.nome.toLowerCase().includes(q) ||
+                    item.categoria.toLowerCase().includes(q) ||
+                    item.prateleira.toLowerCase().includes(q)
+                );
+
+                return `
+                    <tr data-table-row="true" data-table-match="${isMatch ? 'true' : 'false'}" class="hover:bg-slate-50 transition ${isMatch ? 'search-highlight' : ''}">
+                        <td class="py-3 px-4 font-mono text-xs font-bold text-indigo-600">${item.sku}</td>
+                        <td class="py-3 px-4 font-semibold text-slate-800 text-xs sm:text-sm">${item.nome}</td>
+                        <td class="py-3 px-4 text-xs text-slate-500">${item.categoria}</td>
+                        <td class="py-3 px-4 text-center font-bold text-xs sm:text-sm">${item.quantidade} un.</td>
+                        <td class="py-3 px-4 text-xs">
+                            <select onchange="changeZone('${item.id}', this.value)" class="rounded-lg border border-slate-300 px-2 py-1 bg-white text-xs font-medium outline-none focus:border-indigo-500">
+                                ${allZoneOptions.map(z => {
+                                    const zoneCount = items.filter(x => x.zona === z).length;
+                                    const isFull = zoneCount >= MAX_PER_SECTOR && item.zona !== z;
+                                    return `<option value="${z}" ${item.zona === z ? 'selected' : ''} ${isFull ? 'disabled' : ''}>${z} (${item.zona === z ? item.prateleira : `${zoneCount}/${MAX_PER_SECTOR}`})</option>`;
+                                }).join('')}
+                            </select>
+                        </td>
+                        <td class="py-3 px-4 text-xs">
+                            <select onchange="moveStage('${item.id}', this.value)" class="rounded-lg border border-slate-300 px-2 py-1 bg-white text-xs font-semibold outline-none focus:border-indigo-500">
+                                ${STAGES.map(s => `<option value="${s.id}" ${item.status === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}
+                            </select>
+                        </td>
+                        <td class="py-3 px-4 text-right">
+                            <button onclick="removeItem('${item.id}')" class="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50" title="Excluir">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function handleTableSearch() {
+            const input = document.getElementById('table-search-input');
+            const clearBtn = document.getElementById('clear-table-search');
+            const feedback = document.getElementById('table-search-feedback');
+            const q = input.value.trim();
+
+            clearBtn.classList.toggle('hidden', q.length === 0);
+            renderTable();
+
+            if (q.length > 0) {
+                const isMobile = window.innerWidth < 768;
+                const matches = document.querySelectorAll(isMobile ? '[data-mobile-match="true"]' : '[data-table-match="true"]');
+                feedback.classList.remove('hidden');
+                feedback.textContent = matches.length > 0
+                    ? `${matches.length} item(ns) encontrado(s) para "${q}". Toque em "Localizar" para deslizar até ele.`
+                    : `Nenhum produto encontrado para "${q}".`;
+            } else {
+                feedback.classList.add('hidden');
+            }
+        }
+
+        function clearTableSearch() {
+            document.getElementById('table-search-input').value = '';
+            handleTableSearch();
+        }
+
+        function jumpToFirstTableMatch() {
+            const isMobile = window.innerWidth < 768;
+            if (isMobile) {
+                const firstCard = document.querySelector('[data-mobile-match="true"]');
+                const mobileBox = document.getElementById('mobile-cards-scroll-box');
+                if (!firstCard || !mobileBox) {
+                    showToast('Digite um termo válido para localizar.');
+                    return;
+                }
+                mobileBox.scrollTo({ top: firstCard.offsetTop - mobileBox.offsetTop - 8, behavior: 'smooth' });
+            } else {
+                const firstMatch = document.querySelector('[data-table-match="true"]');
+                const scrollBox = document.getElementById('table-scroll-box');
+                if (!firstMatch || !scrollBox) {
+                    showToast('Digite um termo válido para localizar na tabela.');
+                    return;
+                }
+                scrollBox.scrollTo({ top: firstMatch.offsetTop - 45, behavior: 'smooth' });
+            }
+        }
+
+        function scrollToLastTableItem() {
+            const isMobile = window.innerWidth < 768;
+            if (isMobile) {
+                const cards = document.querySelectorAll('[data-mobile-item="true"]');
+                const mobileBox = document.getElementById('mobile-cards-scroll-box');
+                if (cards.length === 0 || !mobileBox) {
+                    showToast('A lista está vazia.');
+                    return;
+                }
+                const lastCard = cards[cards.length - 1];
+                mobileBox.scrollTo({ top: lastCard.offsetTop - mobileBox.offsetTop, behavior: 'smooth' });
+                lastCard.classList.add('search-highlight');
+                setTimeout(() => lastCard.classList.remove('search-highlight'), 1800);
+            } else {
+                const rows = document.querySelectorAll('[data-table-row="true"]');
+                const scrollBox = document.getElementById('table-scroll-box');
+                if (rows.length === 0 || !scrollBox) {
+                    showToast('A tabela está vazia.');
+                    return;
+                }
+                const lastRow = rows[rows.length - 1];
+                scrollBox.scrollTo({ top: lastRow.offsetTop, behavior: 'smooth' });
+                lastRow.classList.add('search-highlight');
+                setTimeout(() => lastRow.classList.remove('search-highlight'), 1800);
+            }
+        }
+
+        // =========================================================
+        // ABA 3: KANBAN COM PÍLULAS DE TOQUE DIRETO POR ETAPA
+        // =========================================================
+        function scrollToKanbanColumn(colElementId) {
+            const el = document.getElementById(colElementId);
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+
+        function renderKanban() {
+            const board = document.getElementById('kanban-board');
+            const q = (document.getElementById('kanban-search-input')?.value || '').toLowerCase().trim();
+
+            board.innerHTML = STAGES.map((st, idx) => {
+                const colItems = items.filter(i => i.status === st.id);
+                const isFull = colItems.length >= MAX_PER_SECTOR;
+
+                return `
+                    <div id="kanban-col-card-${st.id}" class="bg-slate-200/75 rounded-2xl p-3 flex flex-col border border-slate-200 scroll-mt-24"
+                         ondragover="event.preventDefault(); this.classList.add('drag-over')"
+                         ondragleave="this.classList.remove('drag-over')"
+                         ondrop="this.classList.remove('drag-over'); moveStage(draggedId, '${st.id}')">
+                        
+                        <!-- Cabeçalho da Coluna -->
+                        <div class="flex items-center justify-between mb-2 px-1">
+                            <h3 class="font-bold text-sm text-slate-800">${st.label}</h3>
+                            <span class="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full shadow-2xs ${isFull ? 'bg-rose-100 text-rose-700' : 'bg-white text-slate-700'}">
+                                ${colItems.length}/${MAX_PER_SECTOR}
+                            </span>
+                        </div>
+
+                        <!-- Barra Rápida de Deslizar ao Último Card da Coluna -->
+                        <div class="flex items-center justify-between bg-white/80 px-2.5 py-1.5 rounded-xl mb-2.5 border border-slate-200/80">
+                            <span class="text-[11px] text-slate-500 font-medium">${colItems.length === 0 ? 'Vazia' : `${colItems.length} item(ns)`}</span>
+                            <button type="button" onclick="scrollToLastItem('kanban-scroll-${st.shortId}', '${st.label}')"
+                                    class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-lg transition flex items-center gap-1">
+                                <i class="fa-solid fa-angles-down text-[10px]"></i>
+                                <span>Ir p/ Último</span>
+                            </button>
+                        </div>
+
+                        <!-- Lista Rolável de Cards (até 30) -->
+                        <div id="kanban-scroll-${st.shortId}" class="sector-scroll max-h-[390px] overflow-y-auto space-y-2.5 pr-1 flex-grow">
+                            ${colItems.length === 0 ? `
+                                <div class="h-24 border-2 border-dashed border-slate-300 rounded-xl flex items-center justify-center text-xs text-slate-400">
+                                    Nenhum card nesta etapa
+                                </div>
+                            ` : colItems.map(item => {
+                                const isMatch = q && (
+                                    item.sku.toLowerCase().includes(q) ||
+                                    item.nome.toLowerCase().includes(q) ||
+                                    item.zona.toLowerCase().includes(q) ||
+                                    item.prateleira.toLowerCase().includes(q)
+                                );
+
+                                return `
+                                    <div data-occupied="true" data-kanban-match="${isMatch ? 'true' : 'false'}"
+                                         draggable="true" ondragstart="draggedId='${item.id}'"
+                                         class="bg-white rounded-xl p-3.5 shadow-2xs border border-slate-200 hover:border-indigo-400 cursor-grab transition ${isMatch ? 'search-highlight' : ''}">
+                                        <div class="flex items-center justify-between mb-1.5">
+                                            <span class="text-xs font-mono font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">${item.sku}</span>
+                                            <span class="text-[11px] text-slate-400">${item.categoria}</span>
+                                        </div>
+                                        <h4 class="font-bold text-sm text-slate-800 mb-2">${item.nome}</h4>
+                                        <div class="text-xs text-slate-500 space-y-1 border-t border-slate-100 pt-2 mb-2.5">
+                                            <div><i class="fa-solid fa-cubes mr-1 text-slate-400"></i><strong>${item.quantidade}</strong> unidades</div>
+                                            <div><i class="fa-solid fa-location-dot mr-1 text-indigo-500"></i>${item.zona} (${item.prateleira})</div>
+                                        </div>
+
+                                        <!-- Pílulas de Toque Direto para Qualquer Etapa (Ideal para Celular) -->
+                                        <div class="grid grid-cols-4 gap-1 mb-2.5 pt-2 border-t border-slate-100">
+                                            ${STAGES.map(targetSt => {
+                                                const isCurrent = item.status === targetSt.id;
+                                                return `
+                                                    <button type="button" onclick="moveStage('${item.id}', '${targetSt.id}')"
+                                                            class="py-1.5 px-1 rounded-lg text-[10px] font-bold text-center transition truncate ${
+                                                                isCurrent
+                                                                    ? 'bg-indigo-600 text-white shadow-2xs'
+                                                                    : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                                                            }">
+                                                        ${targetSt.shortName}
+                                                    </button>
+                                                `;
+                                            }).join('')}
+                                        </div>
+
+                                        <!-- Botões Sequenciais Voltar / Avançar -->
+                                        <div class="flex justify-between gap-2">
+                                            <button onclick="stepStage('${item.id}', -1)" ${idx === 0 ? 'disabled' : ''}
+                                                    class="flex-1 py-2 px-2.5 rounded-lg text-xs font-semibold ${idx === 0 ? 'text-slate-300 bg-slate-50' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'}">
+                                                ← Voltar
+                                            </button>
+                                            <button onclick="stepStage('${item.id}', 1)" ${idx === STAGES.length - 1 ? 'disabled' : ''}
+                                                    class="flex-1 py-2 px-2.5 rounded-lg text-xs font-semibold ${idx === STAGES.length - 1 ? 'text-emerald-700 bg-emerald-50' : 'bg-indigo-600 hover:bg-indigo-700 text-white'}">
+                                                ${idx === STAGES.length - 1 ? 'Expedição ✓' : 'Avançar →'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function handleKanbanSearch() {
+            const input = document.getElementById('kanban-search-input');
+            const clearBtn = document.getElementById('clear-kanban-search');
+            const feedback = document.getElementById('kanban-search-feedback');
+            const q = input.value.trim();
+
+            clearBtn.classList.toggle('hidden', q.length === 0);
+            renderKanban();
+
+            if (q.length > 0) {
+                const matches = document.querySelectorAll('[data-kanban-match="true"]');
+                feedback.classList.remove('hidden');
+                feedback.textContent = matches.length > 0
+                    ? `${matches.length} card(s) encontrado(s) para "${q}". Toque em "Localizar no Kanban" para deslizar até ele.`
+                    : `Nenhum card encontrado para "${q}".`;
+            } else {
+                feedback.classList.add('hidden');
+            }
+        }
+
+        function clearKanbanSearch() {
+            document.getElementById('kanban-search-input').value = '';
+            handleKanbanSearch();
+        }
+
+        function jumpToFirstKanbanMatch() {
+            const firstMatch = document.querySelector('[data-kanban-match="true"]');
+            if (!firstMatch) {
+                showToast('Digite um SKU, produto ou setor válido para localizar.');
+                return;
+            }
+            firstMatch.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const scrollParent = firstMatch.closest('.sector-scroll');
+            if (scrollParent) {
+                scrollParent.scrollTo({
+                    top: firstMatch.offsetTop - scrollParent.offsetTop - 16,
+                    behavior: 'smooth'
+                });
+            }
+        }
+
+        // =========================================================
+        // ABA 4: MAPA INTERATIVO (30 POSIÇÕES + BUSCA + SCROLL)
+        // =========================================================
+        function renderWarehouse() {
+            const grid = document.getElementById('warehouse-grid');
+            const searchQuery = (document.getElementById('map-search-input')?.value || '').toLowerCase().trim();
+
+            grid.innerHTML = STORAGE_ZONES.map(zone => {
+                const zoneOccupants = items.filter(i => i.zona === zone.id);
+                const count = zoneOccupants.length;
+                const isFull = count >= MAX_PER_SECTOR;
+
+                return `
+                    <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-col justify-between space-y-3">
+                        <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
+                            <div>
+                                <h3 class="font-bold text-sm text-slate-800 flex items-center gap-1.5">
+                                    <i class="fa-solid ${zone.icon} text-${zone.color}-600"></i>
+                                    ${zone.title}
+                                </h3>
+                                <p class="text-[11px] text-slate-400">${zone.subtitle}</p>
+                            </div>
+                            <span class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full ${isFull ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700'}">
+                                ${count}/${MAX_PER_SECTOR}
+                            </span>
+                        </div>
+
+                        <div class="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200/80">
+                            <span class="text-[11px] text-slate-500 font-medium">
+                                ${count === 0 ? 'Setor vazio' : `${count} ocupado(s)`}
+                            </span>
+                            <button type="button" onclick="scrollToLastItem('scroll-${zone.shortId}', '${zone.id}')"
+                                    class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-lg transition flex items-center gap-1">
+                                <i class="fa-solid fa-angles-down text-[10px]"></i>
+                                <span>Ir p/ Último Produto</span>
+                            </button>
+                        </div>
+
+                        <div id="scroll-${zone.shortId}" class="sector-scroll max-h-[265px] overflow-y-auto pr-1">
+                            <div class="grid grid-cols-2 gap-2.5">
+                                ${SHELVES.map(shelf => {
+                                    const occupant = zoneOccupants.find(i => i.prateleira === shelf);
+                                    const isMatch = searchQuery && (
+                                        shelf.toLowerCase().includes(searchQuery) ||
+                                        (occupant && (
+                                            occupant.sku.toLowerCase().includes(searchQuery) ||
+                                            occupant.nome.toLowerCase().includes(searchQuery)
+                                        ))
+                                    );
+
+                                    if (occupant) {
+                                        return `
+                                            <div data-occupied="true" data-match="${isMatch ? 'true' : 'false'}"
+                                                 onclick="openSlotModal('${zone.id}', '${shelf}', '${occupant.id}')"
+                                                 class="cursor-pointer bg-${zone.color}-600 hover:brightness-110 text-white rounded-xl p-2.5 shadow-2xs flex flex-col justify-between min-h-[88px] transition ${isMatch ? 'search-highlight' : ''}">
+                                                <div class="flex items-center justify-between">
+                                                    <span class="font-mono text-[10px] font-extrabold bg-black/25 px-1.5 py-0.5 rounded">${shelf}</span>
+                                                    <span class="text-[9px] font-semibold bg-white/20 px-1.5 py-0.5 rounded truncate max-w-[75px]">${occupant.status}</span>
+                                                </div>
+                                                <div class="my-1">
+                                                    <div class="font-mono text-xs font-bold leading-tight">${occupant.sku}</div>
+                                                    <div class="text-[11px] truncate opacity-95">${occupant.nome}</div>
+                                                </div>
+                                                <div class="flex items-center justify-between text-[10px] font-bold text-white/90">
+                                                    <span>${occupant.quantidade} un.</span>
+                                                    <i class="fa-solid fa-pen-to-square opacity-75"></i>
+                                                </div>
+                                            </div>
+                                        `;
+                                    } else {
+                                        return `
+                                            <div data-occupied="false" data-match="${isMatch ? 'true' : 'false'}"
+                                                 onclick="openSlotModal('${zone.id}', '${shelf}', null)"
+                                                 class="cursor-pointer bg-slate-50 hover:bg-indigo-50/70 border border-dashed border-slate-300 hover:border-indigo-400 rounded-xl p-2.5 flex flex-col justify-between min-h-[88px] text-slate-400 hover:text-indigo-600 transition ${isMatch ? 'search-highlight' : ''}">
+                                                <span class="font-mono text-[10px] font-bold">${shelf}</span>
+                                                <span class="text-[11px] text-center my-auto font-medium">+ Livre</span>
+                                                <span class="text-[9px] text-center opacity-75">Alocar</span>
+                                            </div>
+                                        `;
+                                    }
+                                }).join('')}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            const expItems = items.filter(i => i.zona === 'Área de Expedição');
+            document.getElementById('expedition-badge').textContent = `${expItems.length} / ${MAX_PER_SECTOR} ocupados`;
+
+            const expGrid = document.getElementById('expedition-grid');
+            expGrid.innerHTML = SHELVES.map(shelf => {
+                const cargo = expItems.find(i => i.prateleira === shelf);
+                const isMatch = searchQuery && (
+                    shelf.toLowerCase().includes(searchQuery) ||
+                    (cargo && (
+                        cargo.sku.toLowerCase().includes(searchQuery) ||
+                        cargo.nome.toLowerCase().includes(searchQuery)
+                    ))
+                );
+
+                if (cargo) {
+                    return `
+                        <div data-occupied="true" data-match="${isMatch ? 'true' : 'false'}"
+                             onclick="openSlotModal('Área de Expedição', '${shelf}', '${cargo.id}')"
+                             class="cursor-pointer bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl p-3 shadow-md border border-emerald-300 flex flex-col justify-between min-h-[95px] transition ${isMatch ? 'search-highlight' : ''}">
+                            <div class="flex items-center justify-between">
+                                <span class="font-mono text-[10px] font-extrabold bg-black/25 px-1.5 py-0.5 rounded">Doca ${shelf}</span>
+                                <span class="text-[9px] font-bold bg-white text-emerald-900 px-1.5 py-0.5 rounded-full">SAÍDA</span>
+                            </div>
+                            <div class="my-1">
+                                <div class="font-mono text-xs font-bold">${cargo.sku}</div>
+                                <div class="text-xs font-bold truncate">${cargo.nome}</div>
+                            </div>
+                            <div class="text-[10px] font-semibold text-emerald-100 flex justify-between">
+                                <span>${cargo.quantidade} un.</span>
+                                <i class="fa-solid fa-pen-to-square"></i>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    return `
+                        <div data-occupied="false" data-match="${isMatch ? 'true' : 'false'}"
+                             onclick="openSlotModal('Área de Expedição', '${shelf}', null)"
+                             class="cursor-pointer bg-emerald-900/40 hover:bg-emerald-900/70 border border-dashed border-emerald-700/70 rounded-xl p-3 flex flex-col justify-between min-h-[95px] text-emerald-400/70 hover:text-emerald-200 transition ${isMatch ? 'search-highlight' : ''}">
+                            <span class="font-mono text-[10px] font-bold">Doca ${shelf}</span>
+                            <span class="text-[11px] text-center my-auto">+ Livre</span>
+                            <span class="text-[9px] text-center">Expedir</span>
+                        </div>
+                    `;
+                }
+            }).join('');
+        }
+
+        function scrollToLastItem(containerId, zoneLabel) {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+
+            const occupiedCards = container.querySelectorAll('[data-occupied="true"]');
+            if (occupiedCards.length === 0) {
+                showToast(`Nenhum item em ${zoneLabel} ainda.`);
+                container.scrollTo({ top: 0, behavior: 'smooth' });
+                return;
+            }
+
+            const lastCard = occupiedCards[occupiedCards.length - 1];
+            container.scrollTo({
+                top: lastCard.offsetTop - container.offsetTop - 12,
+                behavior: 'smooth'
+            });
+
+            lastCard.classList.add('search-highlight');
+            setTimeout(() => lastCard.classList.remove('search-highlight'), 1800);
+        }
+
+        function handleMapSearch() {
+            const input = document.getElementById('map-search-input');
+            const clearBtn = document.getElementById('clear-map-search');
+            const feedback = document.getElementById('map-search-feedback');
+            const q = input.value.trim();
+
+            clearBtn.classList.toggle('hidden', q.length === 0);
+            renderWarehouse();
+
+            if (q.length > 0) {
+                const matches = document.querySelectorAll('[data-match="true"]');
+                feedback.classList.remove('hidden');
+                feedback.textContent = matches.length > 0
+                    ? `${matches.length} posição(ões) encontrada(s) para "${q}". Toque em "Localizar no Mapa" para deslizar até ela.`
+                    : `Nenhum produto ou posição encontrado para "${q}".`;
+            } else {
+                feedback.classList.add('hidden');
+            }
+        }
+
+        function clearMapSearch() {
+            document.getElementById('map-search-input').value = '';
+            handleMapSearch();
+        }
+
+        function jumpToFirstMatch() {
+            const firstMatch = document.querySelector('[data-match="true"]');
+            if (!firstMatch) {
+                showToast('Digite um SKU, produto ou posição válida para localizar.');
+                return;
+            }
+
+            firstMatch.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+            const scrollParent = firstMatch.closest('.sector-scroll');
+            if (scrollParent) {
+                scrollParent.scrollTo({
+                    top: firstMatch.offsetTop - scrollParent.offsetTop - 16,
+                    behavior: 'smooth'
+                });
+            }
+        }
+
+        // =========================================================
+        // MODAL DE INTERAÇÃO DIRETA AO CLICAR EM UMA POSIÇÃO NO MAPA
+        // =========================================================
+        function openSlotModal(zona, prateleira, itemId) {
+            activeModalSlot = { zona, prateleira, itemId };
+            document.getElementById('modal-slot-tag').textContent = `${zona} • ${prateleira}`;
+
+            const occView = document.getElementById('modal-occupied-view');
+            const freeView = document.getElementById('modal-free-view');
+
+            if (itemId) {
+                const item = items.find(i => i.id === itemId);
+                if (!item) return;
+
+                document.getElementById('modal-slot-title').textContent = 'Movimentar Carga Armazenada';
+                document.getElementById('modal-occ-sku').textContent = item.sku;
+                document.getElementById('modal-occ-status').textContent = item.status;
+                document.getElementById('modal-occ-nome').textContent = item.nome;
+                document.getElementById('modal-occ-qty').textContent = `Quantidade: ${item.quantidade} unidades`;
+
+                const allZones = [...STORAGE_ZONES.map(z => z.id), 'Área de Expedição'];
+                const zoneSel = document.getElementById('modal-move-zone');
+                zoneSel.innerHTML = allZones.map(z => `<option value="${z}" ${z === zona ? 'selected' : ''}>${z}</option>`).join('');
+
+                const shelfSel = document.getElementById('modal-move-shelf');
+                shelfSel.innerHTML = SHELVES.map(s => `<option value="${s}" ${s === prateleira ? 'selected' : ''}>${s}</option>`).join('');
+
+                occView.classList.remove('hidden');
+                freeView.classList.add('hidden');
+            } else {
+                document.getElementById('modal-slot-title').textContent = 'Posição Disponível';
+                const assignSel = document.getElementById('modal-assign-product');
+
+                if (items.length === 0) {
+                    assignSel.innerHTML = `<option value="">Nenhum produto cadastrado ainda</option>`;
+                } else {
+                    assignSel.innerHTML = items.map(i => `<option value="${i.id}">${i.sku} - ${i.nome} (${i.zona} ${i.prateleira})</option>`).join('');
+                }
+
+                freeView.classList.remove('hidden');
+                occView.classList.add('hidden');
+            }
+
+            document.getElementById('slot-modal').classList.remove('hidden');
+        }
+
+        function closeSlotModal() {
+            activeModalSlot = null;
+            document.getElementById('slot-modal').classList.add('hidden');
+        }
+
+        function confirmMoveFromModal() {
+            if (!activeModalSlot || !activeModalSlot.itemId) return;
+            const targetZone = document.getElementById('modal-move-zone').value;
+            const targetShelf = document.getElementById('modal-move-shelf').value;
+
+            const conflict = items.find(i => i.zona === targetZone && i.prateleira === targetShelf && i.id !== activeModalSlot.itemId);
+            if (conflict) {
+                showToast(`A posição ${targetShelf} em ${targetZone} já está ocupada por ${conflict.sku}!`);
+                return;
+            }
+
+            const item = items.find(i => i.id === activeModalSlot.itemId);
+            if (item) {
+                if (targetZone === 'Área de Expedição' && item.status !== 'Expedição') {
+                    const expCount = items.filter(i => i.status === 'Expedição').length;
+                    if (expCount >= MAX_PER_SECTOR) {
+                        showToast(`Coluna Expedição lotada (${MAX_PER_SECTOR}/30)!`);
+                        return;
+                    }
+                    item.status = 'Expedição';
+                }
+                item.zona = targetZone;
+                item.prateleira = targetShelf;
+                save();
+                showToast(`${item.sku} movido para ${targetZone} (${targetShelf})`);
+            }
+            closeSlotModal();
+        }
+
+        function sendToExpeditionFromModal() {
+            if (!activeModalSlot || !activeModalSlot.itemId) return;
+            moveStage(activeModalSlot.itemId, 'Expedição');
+            closeSlotModal();
+        }
+
+        function assignExistingToSlot() {
+            if (!activeModalSlot) return;
+            const prodId = document.getElementById('modal-assign-product').value;
+            if (!prodId) {
+                showToast('Cadastre um produto primeiro.');
+                return;
+            }
+
+            const item = items.find(i => i.id === prodId);
+            if (item) {
+                if (activeModalSlot.zona === 'Área de Expedição' && item.status !== 'Expedição') {
+                    const expCount = items.filter(i => i.status === 'Expedição').length;
+                    if (expCount >= MAX_PER_SECTOR) {
+                        showToast(`Coluna Expedição lotada (${MAX_PER_SECTOR}/30)!`);
+                        return;
+                    }
+                    item.status = 'Expedição';
+                }
+                item.zona = activeModalSlot.zona;
+                item.prateleira = activeModalSlot.prateleira;
+                save();
+                showToast(`${item.sku} alocado em ${item.zona} (${item.prateleira})`);
+            }
+            closeSlotModal();
+        }
+
+        function goCreateAtSlot() {
+            if (!activeModalSlot) return;
+            const { zona, prateleira } = activeModalSlot;
+            closeSlotModal();
+            switchTab(1);
+            document.getElementById('zona').value = zona;
+            updateShelfDropdown();
+            document.getElementById('prateleira').value = prateleira;
+            document.getElementById('sku').focus();
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.remove('hidden');
+            setTimeout(() => t.classList.add('hidden'), 3000);
+        }
+
+        renderAll();
+    </script>
+</body>
+</html>
